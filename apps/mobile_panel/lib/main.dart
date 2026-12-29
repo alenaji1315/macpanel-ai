@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'screens/controls_screen.dart';
-import 'screens/dashboard_screen.dart';
 import 'screens/layouts_screen.dart';
+import 'screens/monitoring_page.dart';
+import 'screens/music_page.dart';
+import 'screens/processes_page.dart';
+import 'screens/shortcuts_page.dart';
+import 'screens/wallpaper_page.dart';
 import 'services/agent_client.dart';
 import 'services/layout_store.dart';
 import 'theme/app_theme.dart';
+import 'widgets/insights_sheet.dart';
 import 'widgets/pairing_sheet.dart';
 
 void main() {
@@ -48,8 +52,11 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  static const int _pageCount = 5;
+
   late final AgentClient _agent;
   late final LayoutStore _layouts;
+  late final PageController _pageController;
   late final bool _ownsAgent;
   late final bool _ownsLayouts;
   int _selectedIndex = 0;
@@ -61,6 +68,7 @@ class _HomeShellState extends State<HomeShell> {
     _ownsLayouts = widget.externalLayoutStore == null;
     _agent = widget.externalAgent ?? AgentClient();
     _layouts = widget.externalLayoutStore ?? LayoutStore();
+    _pageController = PageController(initialPage: 0);
     _agent.onFeedback = _showFeedback;
     _agent.onLayoutsLoaded = _layouts.mergeRemoteLayouts;
   }
@@ -69,9 +77,20 @@ class _HomeShellState extends State<HomeShell> {
   void dispose() {
     _agent.onFeedback = null;
     _agent.onLayoutsLoaded = null;
+    _pageController.dispose();
     if (_ownsAgent) _agent.dispose();
     if (_ownsLayouts) _layouts.dispose();
     super.dispose();
+  }
+
+  void _goToPage(int index) {
+    if (index < 0 || index >= _pageCount) return;
+    setState(() => _selectedIndex = index);
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _showFeedback(String message, {bool isError = false}) {
@@ -122,6 +141,47 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  void _openInsightsSheet() {
+    _agent.requestInsights();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => InsightsSheet(client: _agent),
+    );
+  }
+
+  void _openLayoutsPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => ListenableBuilder(
+          listenable: Listenable.merge([_agent, _layouts]),
+          builder: (context, _) {
+            return Container(
+              decoration: BoxDecoration(
+                gradient: AppTheme.backgroundForTheme(_layouts.activeTheme),
+              ),
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                appBar: AppBar(title: const Text('Layouts & Widgets')),
+                body: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: LayoutsScreen(
+                      layoutStore: _layouts,
+                      agent: _agent,
+                      onFeedback: _showFeedback,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -137,23 +197,63 @@ class _HomeShellState extends State<HomeShell> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 680),
-                  child: IndexedStack(
-                    index: _selectedIndex,
+                  child: Column(
                     children: [
-                      DashboardScreen(
-                        agent: _agent,
-                        layoutStore: _layouts,
-                        onOpenPairing: _openPairingSheet,
-                        onAction: _handleAction,
+                      Expanded(
+                        child: PageView(
+                          controller: _pageController,
+                          physics: const BouncingScrollPhysics(),
+                          onPageChanged: (index) {
+                            setState(() => _selectedIndex = index);
+                            if (index == 4 && _agent.isConnected) {
+                              _agent.requestProcesses();
+                            }
+                          },
+                          children: [
+                            WallpaperPage(
+                              agent: _agent,
+                              layoutStore: _layouts,
+                              onOpenPairing: _openPairingSheet,
+                              onOpenLayouts: _openLayoutsPage,
+                              onOpenInsights: _openInsightsSheet,
+                              onSwipeNext: () => _goToPage(1),
+                            ),
+                            MonitoringPage(
+                              agent: _agent,
+                              onOpenInsights: _openInsightsSheet,
+                            ),
+                            MusicPage(agent: _agent),
+                            ShortcutsPage(
+                              agent: _agent,
+                              onAction: _handleAction,
+                              onOpenInsights: _openInsightsSheet,
+                              onOpenLayouts: _openLayoutsPage,
+                            ),
+                            ProcessesPage(agent: _agent),
+                          ],
+                        ),
                       ),
-                      ControlsScreen(
-                        agent: _agent,
-                        onAction: _handleAction,
-                      ),
-                      LayoutsScreen(
-                        layoutStore: _layouts,
-                        agent: _agent,
-                        onFeedback: _showFeedback,
+                      // Smooth sliding page dots
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var i = 0; i < _pageCount; i++)
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                margin: const EdgeInsets.symmetric(horizontal: 4),
+                                width: _selectedIndex == i ? 22 : 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: _selectedIndex == i
+                                      ? AppColors.skyPrimary
+                                      : AppColors.skySoft,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -168,24 +268,32 @@ class _HomeShellState extends State<HomeShell> {
               ),
               child: NavigationBar(
                 selectedIndex: _selectedIndex,
-                onDestinationSelected: (index) {
-                  setState(() => _selectedIndex = index);
-                },
+                onDestinationSelected: _goToPage,
                 destinations: const [
                   NavigationDestination(
-                    icon: Icon(Icons.dashboard_outlined),
-                    selectedIcon: Icon(Icons.dashboard_rounded),
-                    label: 'Dashboard',
+                    icon: Icon(Icons.wallpaper_outlined),
+                    selectedIcon: Icon(Icons.wallpaper_rounded),
+                    label: 'Wallpaper',
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.tune_outlined),
-                    selectedIcon: Icon(Icons.tune_rounded),
-                    label: 'Controls',
+                    icon: Icon(Icons.speed_outlined),
+                    selectedIcon: Icon(Icons.speed_rounded),
+                    label: 'System',
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.view_quilt_outlined),
-                    selectedIcon: Icon(Icons.view_quilt_rounded),
-                    label: 'Layouts',
+                    icon: Icon(Icons.music_note_outlined),
+                    selectedIcon: Icon(Icons.music_note_rounded),
+                    label: 'Music',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.grid_view_outlined),
+                    selectedIcon: Icon(Icons.grid_view_rounded),
+                    label: 'Shortcuts',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.list_alt_outlined),
+                    selectedIcon: Icon(Icons.list_alt_rounded),
+                    label: 'Processes',
                   ),
                 ],
               ),

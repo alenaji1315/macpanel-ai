@@ -214,24 +214,52 @@ class PerformanceInsightsEngine:
     @staticmethod
     def sample_top_processes(limit: int = 5) -> list[dict[str, Any]]:
         """Return top resource-consuming processes safely."""
+        rows = PerformanceInsightsEngine.sample_running_processes(limit=limit)
+        return rows
+
+    @staticmethod
+    def sample_running_processes(
+        limit: int = 60,
+        *,
+        sort_by: str = "memory",
+    ) -> list[dict[str, Any]]:
+        """Return currently running Mac processes with PID, CPU%, RAM%, and MB."""
         rows: list[dict[str, Any]] = []
-        for proc in psutil.process_iter(["name", "cpu_percent", "memory_percent"]):
+        for proc in psutil.process_iter(
+            ["pid", "name", "cpu_percent", "memory_percent", "memory_info", "status"]
+        ):
             try:
                 info = proc.info
                 name = str(info.get("name") or "Process").strip()
+                if not name:
+                    continue
                 cpu_pct = float(info.get("cpu_percent") or 0.0)
                 mem_pct = float(info.get("memory_percent") or 0.0)
-                if cpu_pct <= 0.0 and mem_pct < 0.5:
-                    continue
+                mem_info = info.get("memory_info")
+                mem_mb = (
+                    round(float(mem_info.rss) / (1024 * 1024), 1)
+                    if mem_info is not None
+                    else 0.0
+                )
                 rows.append(
                     {
+                        "pid": int(info.get("pid") or 0),
                         "name": name,
                         "cpu_percent": round(cpu_pct, 1),
                         "memory_percent": round(mem_pct, 1),
+                        "memory_mb": mem_mb,
+                        "status": str(info.get("status") or "running"),
                     }
                 )
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 continue
 
-        rows.sort(key=lambda r: (r["memory_percent"], r["cpu_percent"]), reverse=True)
-        return rows[:limit]
+        if sort_by == "cpu":
+            rows.sort(key=lambda r: (r["cpu_percent"], r["memory_percent"]), reverse=True)
+        elif sort_by == "name":
+            rows.sort(key=lambda r: r["name"].lower())
+        else:
+            rows.sort(key=lambda r: (r["memory_percent"], r["cpu_percent"]), reverse=True)
+
+        clamped = max(1, min(150, int(limit)))
+        return rows[:clamped]

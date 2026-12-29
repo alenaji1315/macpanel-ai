@@ -74,7 +74,15 @@ class MacPanelAgentServer:
         return max(MIN_INTERVAL_MS, min(MAX_INTERVAL_MS, int(interval_ms)))
 
     def capabilities(self) -> list[str]:
-        return ["metrics", "volume", "media", "system", "layouts", "insights"]
+        return [
+            "metrics",
+            "volume",
+            "media",
+            "system",
+            "layouts",
+            "insights",
+            "processes",
+        ]
 
     async def handle_client(self, websocket: ServerConnection) -> None:
         peer = websocket.remote_address
@@ -185,6 +193,26 @@ class MacPanelAgentServer:
             )
             await websocket.send(
                 build_message("insights.update", report, msg_id=msg_id)
+            )
+            return
+
+        if msg_type == "processes.list":
+            raw_limit = payload.get("limit", 60)
+            limit = int(raw_limit) if isinstance(raw_limit, (int, float)) else 60
+            sort_by = str(payload.get("sort_by", "memory"))
+            if sort_by not in ("cpu", "memory", "name"):
+                sort_by = "memory"
+            processes = await asyncio.to_thread(
+                self.insights.sample_running_processes,
+                limit=limit,
+                sort_by=sort_by,
+            )
+            await websocket.send(
+                build_message(
+                    "processes.update",
+                    {"count": len(processes), "processes": processes},
+                    msg_id=msg_id,
+                )
             )
             return
 

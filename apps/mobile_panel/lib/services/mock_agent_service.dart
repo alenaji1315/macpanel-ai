@@ -12,6 +12,7 @@ class MockAgentService extends ChangeNotifier {
     _seedHistory();
     _currentMetrics = _buildMetrics(
       cpuPercent: 28.4,
+      gpuPercent: 18.0,
       memoryPercent: 61.5,
       downloadBps: 2.4 * 1024 * 1024,
       uploadBps: 420 * 1024,
@@ -107,11 +108,13 @@ class MockAgentService extends ChangeNotifier {
 
   SystemMetrics _buildMetrics({
     required double cpuPercent,
+    required double gpuPercent,
     required double memoryPercent,
     required double downloadBps,
     required double uploadBps,
   }) {
     final clampedCpu = cpuPercent.clamp(6.0, 96.0);
+    final clampedGpu = gpuPercent.clamp(2.0, 95.0);
     final clampedMem = memoryPercent.clamp(28.0, 92.0);
     final usedRam = (_totalRamBytes * (clampedMem / 100.0)).round();
 
@@ -134,6 +137,7 @@ class MockAgentService extends ChangeNotifier {
           double.parse((0.90 + clampedCpu / 40).toStringAsFixed(2)),
         ],
       ),
+      gpu: GpuMetrics(percent: clampedGpu),
       memory: ByteUsageMetrics(
         percent: clampedMem,
         usedBytes: usedRam,
@@ -190,6 +194,7 @@ class MockAgentService extends ChangeNotifier {
 
   void tick() {
     final nextCpu = _currentMetrics.cpu.percent + (_random.nextDouble() * 12 - 5.6);
+    final nextGpu = (_currentMetrics.gpu?.percent ?? 18.0) + (_random.nextDouble() * 10 - 4.8);
     final nextMem = _currentMetrics.memory.percent + (_random.nextDouble() * 2.4 - 1.15);
     final nextDown =
         _currentMetrics.network.downloadBps + (_random.nextDouble() * 1.1 - 0.5) * 1024 * 1024;
@@ -198,6 +203,7 @@ class MockAgentService extends ChangeNotifier {
 
     _currentMetrics = _buildMetrics(
       cpuPercent: nextCpu,
+      gpuPercent: nextGpu,
       memoryPercent: nextMem,
       downloadBps: nextDown,
       uploadBps: nextUp,

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import socket
+import subprocess
 import time
 from typing import Any
 
@@ -51,6 +53,7 @@ class SystemMetricsCollector:
         disk = psutil.disk_usage(self._disk_path)
         upload_bps, download_bps = self._sample_network_bps()
         battery = self._sample_battery()
+        gpu = self._sample_gpu()
 
         payload: dict[str, Any] = {
             "cpu": {
@@ -58,6 +61,7 @@ class SystemMetricsCollector:
                 "per_core": per_core,
                 "load_avg": load_avg,
             },
+            "gpu": gpu,
             "memory": {
                 "percent": round(mem.percent, 1),
                 # Match psutil's percent calculation ((total - available) / total)
@@ -103,3 +107,28 @@ class SystemMetricsCollector:
             "percent": int(round(sensor.percent)),
             "plugged_in": bool(sensor.power_plugged),
         }
+
+    @staticmethod
+    def _sample_gpu() -> dict[str, Any] | None:
+        """Read macOS GPU utilization via ioreg without root privileges."""
+        if platform.system() != "Darwin":
+            return None
+        try:
+            proc = subprocess.run(
+                ["ioreg", "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+                check=False,
+            )
+            if proc.returncode != 0 or not proc.stdout:
+                return None
+            match = re.search(
+                r'"Device Utilization %"\s*[:=]\s*(\d+)',
+                proc.stdout,
+            )
+            if not match:
+                return None
+            return {"percent": float(max(0, min(100, int(match.group(1)))))}
+        except (OSError, subprocess.TimeoutExpired):
+            return None

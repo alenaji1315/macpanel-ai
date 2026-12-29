@@ -28,22 +28,31 @@ class InsightAlert {
 
 class ProcessSummary {
   const ProcessSummary({
+    this.pid = 0,
     required this.name,
     required this.cpuPercent,
     required this.memoryPercent,
+    this.memoryMb = 0.0,
+    this.status = 'running',
   });
 
   factory ProcessSummary.fromJson(Map<String, dynamic> json) {
     return ProcessSummary(
+      pid: (json['pid'] as num?)?.toInt() ?? 0,
       name: json['name'] as String? ?? 'Process',
       cpuPercent: (json['cpu_percent'] as num? ?? 0).toDouble(),
       memoryPercent: (json['memory_percent'] as num? ?? 0).toDouble(),
+      memoryMb: (json['memory_mb'] as num? ?? 0).toDouble(),
+      status: json['status'] as String? ?? 'running',
     );
   }
 
+  final int pid;
   final String name;
   final double cpuPercent;
   final double memoryPercent;
+  final double memoryMb;
+  final String status;
 }
 
 class PerformanceInsights {

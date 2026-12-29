@@ -57,6 +57,8 @@ class AgentClient extends ChangeNotifier {
 
   SystemMetrics? _liveMetrics;
   PerformanceInsights? _liveInsights;
+  List<ProcessSummary> _liveProcesses = const [];
+  bool _loadingProcesses = false;
   final List<double> _liveCpuHistory = [];
   final List<double> _liveMemoryHistory = [];
   final List<double> _liveDownloadHistory = [];
@@ -109,6 +111,23 @@ class AgentClient extends ChangeNotifier {
   bool get isPlaying => _mock.isPlaying;
   String get nowPlayingTitle => _mock.nowPlayingTitle;
   String get nowPlayingArtist => _mock.nowPlayingArtist;
+
+  static const List<ProcessSummary> _demoProcesses = [
+    ProcessSummary(pid: 412, name: 'Google Chrome', cpuPercent: 12.4, memoryPercent: 18.2, memoryMb: 2980, status: 'running'),
+    ProcessSummary(pid: 889, name: 'Code', cpuPercent: 6.1, memoryPercent: 11.5, memoryMb: 1884, status: 'sleeping'),
+    ProcessSummary(pid: 174, name: 'WindowServer', cpuPercent: 8.3, memoryPercent: 4.1, memoryMb: 672, status: 'running'),
+    ProcessSummary(pid: 1024, name: 'Terminal', cpuPercent: 1.8, memoryPercent: 1.2, memoryMb: 196, status: 'sleeping'),
+    ProcessSummary(pid: 1188, name: 'Python (MacPanel Agent)', cpuPercent: 0.9, memoryPercent: 0.6, memoryMb: 98, status: 'running'),
+    ProcessSummary(pid: 512, name: 'Finder', cpuPercent: 0.4, memoryPercent: 0.9, memoryMb: 147, status: 'sleeping'),
+    ProcessSummary(pid: 620, name: 'Spotify', cpuPercent: 2.1, memoryPercent: 3.4, memoryMb: 556, status: 'sleeping'),
+  ];
+
+  bool get isLoadingProcesses => _loadingProcesses;
+
+  List<ProcessSummary> get runningProcesses =>
+      (!isDemoMode && _liveProcesses.isNotEmpty)
+          ? List.unmodifiable(_liveProcesses)
+          : _demoProcesses;
 
   PerformanceInsights get insights =>
       (!isDemoMode && _liveInsights != null)
@@ -237,6 +256,21 @@ class AgentClient extends ChangeNotifier {
     if (!isConnected) return;
     _commandSeq += 1;
     _send('insights.get', {}, id: 'ins-$_commandSeq');
+  }
+
+  void requestProcesses({String sortBy = 'memory', int limit = 60}) {
+    if (!isConnected) {
+      onFeedback?.call('Demo mode — pair with your Mac to view live processes.');
+      return;
+    }
+    _loadingProcesses = true;
+    _commandSeq += 1;
+    _send(
+      'processes.list',
+      {'sort_by': sortBy, 'limit': limit},
+      id: 'proc-$_commandSeq',
+    );
+    notifyListeners();
   }
 
   Future<void> pairAndConnect({
@@ -393,6 +427,14 @@ class AgentClient extends ChangeNotifier {
       case 'insights.update':
         _liveInsights = PerformanceInsights.fromJson(payload);
         notifyListeners();
+      case 'processes.update':
+        final rawList = (payload['processes'] as List<dynamic>? ?? const []);
+        _liveProcesses = [
+          for (final item in rawList)
+            if (item is Map<String, dynamic>) ProcessSummary.fromJson(item),
+        ];
+        _loadingProcesses = false;
+        notifyListeners();
       case 'control.ack':
         final action = payload['action'] as String? ?? '';
         final state = (payload['state'] as Map<String, dynamic>? ?? const {});
@@ -441,6 +483,7 @@ class AgentClient extends ChangeNotifier {
     _reconnectAttempts = 0;
     _send('metrics.subscribe', {'interval_ms': _intervalMs});
     sendControl('volume.get');
+    requestProcesses();
   }
 
   void _push(List<double> series, double value) {

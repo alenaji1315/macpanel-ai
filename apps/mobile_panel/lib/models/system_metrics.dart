@@ -21,6 +21,18 @@ class CpuMetrics {
   final List<double> loadAvg;
 }
 
+class GpuMetrics {
+  const GpuMetrics({required this.percent});
+
+  factory GpuMetrics.fromJson(Map<String, dynamic> json) {
+    return GpuMetrics(
+      percent: (json['percent'] as num? ?? 0).toDouble().clamp(0.0, 100.0),
+    );
+  }
+
+  final double percent;
+}
+
 class ByteUsageMetrics {
   const ByteUsageMetrics({
     required this.percent,
@@ -92,6 +104,7 @@ class BatteryMetrics {
 class SystemMetrics {
   const SystemMetrics({
     required this.cpu,
+    this.gpu,
     required this.memory,
     required this.storage,
     required this.network,
@@ -104,10 +117,12 @@ class SystemMetrics {
     DateTime? timestamp,
   }) {
     final batteryRaw = json['battery'];
+    final gpuRaw = json['gpu'];
     return SystemMetrics(
       cpu: CpuMetrics.fromJson(
         (json['cpu'] as Map<String, dynamic>? ?? const {}),
       ),
+      gpu: gpuRaw is Map<String, dynamic> ? GpuMetrics.fromJson(gpuRaw) : null,
       memory: ByteUsageMetrics.fromJson(
         (json['memory'] as Map<String, dynamic>? ?? const {}),
       ),
@@ -125,6 +140,7 @@ class SystemMetrics {
   }
 
   final CpuMetrics cpu;
+  final GpuMetrics? gpu;
   final ByteUsageMetrics memory;
   final ByteUsageMetrics storage;
   final NetworkMetrics network;

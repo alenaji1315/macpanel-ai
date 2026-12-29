@@ -8,7 +8,7 @@ import 'package:mobile_panel/services/agent_client.dart';
 import 'package:mobile_panel/services/layout_store.dart';
 
 void main() {
-  testWidgets('Renders sky-blue dashboard and switches layouts', (
+  testWidgets('Slides across Wallpaper, System (CPU/GPU), Music, and Shortcuts', (
     WidgetTester tester,
   ) async {
     final agent = AgentClient(autoStartDemo: false);
@@ -19,21 +19,35 @@ void main() {
     await tester.pumpWidget(MacPanelApp(agentClient: agent, layoutStore: store));
     await tester.pumpAndSettle();
 
+    // Slide 1: Wallpaper
     expect(find.text('MacPanel AI'), findsOneWidget);
+    expect(find.text('Swipe for CPU, GPU & stats'), findsOneWidget);
+
+    // Slide 2: System (CPU & GPU)
+    await tester.tap(find.text('System'));
+    await tester.pumpAndSettle();
+    expect(find.text('System Monitor'), findsOneWidget);
     expect(find.text('CPU Load'), findsOneWidget);
-    expect(find.text('CPU Cores & Trends'), findsOneWidget);
+    expect(find.text('GPU Load'), findsOneWidget);
 
-    await tester.tap(find.text('Layouts'));
+    // Slide 3: Music / Song settings
+    await tester.tap(find.text('Music'));
     await tester.pumpAndSettle();
-    expect(find.text('Customize Widgets'), findsOneWidget);
+    expect(find.text('Song & Audio'), findsOneWidget);
+    expect(find.text('Master Volume'), findsOneWidget);
 
-    await tester.tap(find.text('Minimal Remote'));
+    // Slide 4: Shortcut Keys
+    await tester.tap(find.text('Shortcuts'));
     await tester.pumpAndSettle();
-    expect(store.activeLayout.layoutId, 'minimal');
+    expect(find.text('Shortcut Keys'), findsOneWidget);
+    expect(find.text('Lock Screen'), findsOneWidget);
+    expect(find.text('Screenshot'), findsOneWidget);
 
-    await tester.tap(find.text('Dashboard'));
+    // Slide 5: Running Processes
+    await tester.tap(find.text('Processes'));
     await tester.pumpAndSettle();
-    expect(find.text('CPU Cores & Trends'), findsNothing);
+    expect(find.text('Running Processes'), findsOneWidget);
+    expect(find.text('Google Chrome'), findsOneWidget);
   });
 
   test('LayoutStore supports create, reorder, visibility, and JSON roundtrip', () {
@@ -59,7 +73,7 @@ void main() {
     expect(store.layouts.any((l) => l.layoutId == created.layoutId), isFalse);
   });
 
-  testWidgets('Opens pairing sheet from status badge', (
+  testWidgets('Opens pairing sheet from status badge on Wallpaper page', (
     WidgetTester tester,
   ) async {
     final agent = AgentClient(autoStartDemo: false);
@@ -77,13 +91,14 @@ void main() {
     expect(find.text('Pair & Connect'), findsOneWidget);
   });
 
-  test('SystemMetrics.fromJson parses battery and desktop null battery', () {
+  test('SystemMetrics.fromJson parses GPU, battery, and null values', () {
     final base = {
       'cpu': {
         'percent': 19.5,
         'per_core': [22.0, 17.0],
         'load_avg': [1.2, 1.1, 1.0],
       },
+      'gpu': {'percent': 31.0},
       'memory': {
         'percent': 50.0,
         'used_bytes': 8 * 1024 * 1024 * 1024,
@@ -101,10 +116,16 @@ void main() {
       ...base,
       'battery': {'percent': 88, 'plugged_in': true},
     });
+    expect(laptop.gpu?.percent, 31.0);
     expect(laptop.battery?.percent, 88);
     expect(laptop.storage.freeGb, closeTo(300.0, 0.01));
 
-    final desktop = SystemMetrics.fromJson({...base, 'battery': null});
+    final desktop = SystemMetrics.fromJson({
+      ...base,
+      'gpu': null,
+      'battery': null,
+    });
+    expect(desktop.gpu, isNull);
     expect(desktop.battery, isNull);
   });
 

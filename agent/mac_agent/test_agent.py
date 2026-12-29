@@ -131,6 +131,17 @@ class InsightsTests(unittest.TestCase):
         self.assertEqual(report["health_score"], 100)
         self.assertEqual(report["alerts"], [])
 
+    def test_sample_running_processes_returns_pid_and_memory(self) -> None:
+        procs = PerformanceInsightsEngine.sample_running_processes(limit=10)
+        self.assertGreater(len(procs), 0)
+        self.assertLessEqual(len(procs), 10)
+        first = procs[0]
+        self.assertIn("pid", first)
+        self.assertIn("name", first)
+        self.assertIn("cpu_percent", first)
+        self.assertIn("memory_percent", first)
+        self.assertIn("memory_mb", first)
+
 
 class SecurityAndPairingTests(unittest.TestCase):
     def test_pairing_manager_rotates_on_success_and_lockout(self) -> None:
