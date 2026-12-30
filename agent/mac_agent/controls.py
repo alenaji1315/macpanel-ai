@@ -1,4 +1,4 @@
-"""Allowlisted macOS quick controls and system shortcuts (Step 6).
+"""Allowlisted macOS quick controls, custom shortcuts, and safe process closing.
 
 No arbitrary shell strings are ever executed from network input.
 All commands run with shell=False and validated parameters.
@@ -6,10 +6,14 @@ All commands run with shell=False and validated parameters.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlparse
+
+import psutil
 
 
 class ControlError(Exception):
@@ -22,6 +26,18 @@ class ControlError(Exception):
 
 
 CommandRunner = Callable[[list[str]], str]
+
+PROTECTED_PROCESS_NAMES = frozenset(
+    {
+        "kernel_task",
+        "launchd",
+        "windowserver",
+        "loginwindow",
+        "syslogd",
+        "systemd",
+        "init",
+    }
+)
 
 
 def _default_runner(cmd: list[str]) -> str:
@@ -54,6 +70,10 @@ class MacControlExecutor:
         "system.screenshot",
         "system.dark_mode",
         "system.empty_trash",
+        "app.open",
+        "url.open",
+        "chrome.open_url",
+        "process.kill",
     )
 
     def __init__(self, runner: CommandRunner | None = None) -> None:
@@ -82,8 +102,7 @@ class MacControlExecutor:
         if action == "media.prev":
             return self._media_command("previous track", "Previous track")
         if action == "system.lock":
-            self._runner(["pmset", "displaysleepnow"])
-            return {"message": "Screen locked / display sleeping."}
+            return self._lock_screen()
         if action == "system.sleep":
             self._runner(["pmset", "sleepnow"])
             return {"message": "Mac is going to sleep."}
@@ -109,6 +128,14 @@ class MacControlExecutor:
         if action == "system.empty_trash":
             self._runner(["osascript", "-e", 'tell application "Finder" to empty trash'])
             return {"message": "Trash emptied."}
+        if action == "app.open":
+            return self._open_app(args)
+        if action == "url.open":
+            return self._open_url(args)
+        if action == "chrome.open_url":
+            return self._open_url_in_chrome(args)
+        if action == "process.kill":
+            return self._kill_process(args)
 
         raise ControlError("INVALID_ACTION", f"Unhandled action: {action!r}")
 
@@ -146,7 +173,6 @@ class MacControlExecutor:
         return {"muted": muted, "message": "Muted." if muted else "Unmuted."}
 
     def _media_command(self, verb: str, label: str) -> dict[str, Any]:
-        # Targets Spotify or Music only if already running so we don't unexpectedly launch apps.
         script = (
             'if application "Spotify" is running then\n'
             f'    tell application "Spotify" to {verb}\n'
@@ -170,4 +196,108 @@ class MacControlExecutor:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         target = Path.home() / "Desktop" / f"MacPanel_{timestamp}.png"
         self._runner(["screencapture", "-x", str(target)])
-        return {"saved_to": str(target), "message": f"Screenshot saved to Desktop."}
+        return {"saved_to": str(target), "message": f"Screenshot saved: {target.name}"}
+
+    def _open_app(self, params: dict[str, Any]) -> dict[str, Any]:
+        name = params.get("name", "")
+        if not isinstance(name, str) or not name.strip():
+            raise ControlError("INVALID_PARAM", "'name' must be a non-empty app name.")
+        clean_name = name.strip()[:80]
+        if any(ch in clean_name for ch in (";", "&", "|", "`", "$", "\n", "\r")):
+            raise ControlError("INVALID_PARAM", "Invalid characters in app name.")
+        self._runner(["open", "-a", clean_name])
+        return {"app": clean_name, "message": f"Opened {clean_name}."}
+
+    def _open_url(self, params: dict[str, Any]) -> dict[str, Any]:
+        raw_url = params.get("url", "")
+        if not isinstance(raw_url, str) or not raw_url.strip():
+            raise ControlError("INVALID_PARAM", "'url' must be a non-empty URL.")
+        clean_url = raw_url.strip()[:512]
+        parsed = urlparse(clean_url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ControlError("INVALID_PARAM", "Only http:// and https:// URLs are allowed.")
+        self._runner(["open", clean_url])
+        return {"url": clean_url, "message": f"Opened {parsed.netloc}."}
+
+    def _lock_screen(self) -> dict[str, Any]:
+        """Trigger macOS native Lock Screen (Control + Command + Q)."""
+        try:
+            self._runner(
+                [
+                    "osascript",
+                    "-e",
+                    'tell application "System Events" to keystroke "q" '
+                    "using {control down, command down}",
+                ]
+            )
+            return {"message": "Mac screen locked."}
+        except ControlError as exc:
+            raise ControlError(
+                "CONTROL_FAILED",
+                "Allow Accessibility permission for Python/Terminal in "
+                f"System Settings -> Privacy & Security -> Accessibility. ({exc.message})",
+            ) from exc
+
+    def _open_url_in_chrome(self, params: dict[str, Any]) -> dict[str, Any]:
+        raw_url = params.get("url", "")
+        if not isinstance(raw_url, str) or not raw_url.strip():
+            raise ControlError("INVALID_PARAM", "'url' must be a non-empty URL.")
+        clean_url = raw_url.strip()[:512]
+        parsed = urlparse(clean_url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ControlError("INVALID_PARAM", "Only http:// and https:// URLs are allowed.")
+        try:
+            self._runner(["open", "-a", "Google Chrome", clean_url])
+            return {"url": clean_url, "message": f"Opened {parsed.netloc} in Chrome."}
+        except ControlError:
+            # Fallback to default browser if Google Chrome is not installed
+            self._runner(["open", clean_url])
+            return {"url": clean_url, "message": f"Opened {parsed.netloc}."}
+
+    @staticmethod
+    def _kill_process(params: dict[str, Any]) -> dict[str, Any]:
+        raw_pid = params.get("pid")
+        if isinstance(raw_pid, bool) or not isinstance(raw_pid, int):
+            raise ControlError("INVALID_PARAM", "'pid' must be an integer.")
+        force = bool(params.get("force", False))
+
+        if raw_pid <= 1:
+            raise ControlError("CONTROL_FAILED", "Cannot close system PID 0 or 1.")
+        if raw_pid == os.getpid():
+            raise ControlError("CONTROL_FAILED", "Cannot close MacPanel Agent from itself.")
+
+        try:
+            proc = psutil.Process(raw_pid)
+            name = proc.name()
+        except psutil.NoSuchProcess as exc:
+            raise ControlError("CONTROL_FAILED", f"Process PID {raw_pid} is no longer running.") from exc
+        except psutil.AccessDenied as exc:
+            raise ControlError("CONTROL_FAILED", f"Permission denied for PID {raw_pid}.") from exc
+
+        if name.lower() in PROTECTED_PROCESS_NAMES:
+            raise ControlError(
+                "CONTROL_FAILED",
+                f"'{name}' is a protected system process and cannot be closed.",
+            )
+
+        try:
+            if force:
+                proc.kill()
+                action_word = "Force quit"
+            else:
+                proc.terminate()
+                action_word = "Closed"
+        except psutil.AccessDenied as exc:
+            raise ControlError(
+                "CONTROL_FAILED",
+                f"macOS denied closing '{name}' (PID {raw_pid}).",
+            ) from exc
+        except psutil.NoSuchProcess:
+            return {"pid": raw_pid, "name": name, "message": f"'{name}' already closed."}
+
+        return {
+            "pid": raw_pid,
+            "name": name,
+            "force": force,
+            "message": f"{action_word} {name} (PID {raw_pid}).",
+        }

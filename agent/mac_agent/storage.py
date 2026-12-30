@@ -78,6 +78,15 @@ class DeviceStore:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS custom_shortcuts (
+                    profile_id TEXT PRIMARY KEY,
+                    shortcuts_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
             conn.commit()
         try:
             os.chmod(self.db_path, 0o600)
@@ -200,3 +209,36 @@ class DeviceStore:
             )
             conn.commit()
             return cursor.rowcount > 0
+
+    def save_shortcuts(self, shortcuts: list[dict[str, Any]], profile_id: str = "default") -> str:
+        """Persist custom shortcuts list in SQLite. Returns updated_at."""
+        encoded = json.dumps(shortcuts)
+        now = _utc_now()
+        with closing(self._connect()) as conn:
+            conn.execute(
+                """
+                INSERT INTO custom_shortcuts (profile_id, shortcuts_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(profile_id) DO UPDATE SET
+                    shortcuts_json = excluded.shortcuts_json,
+                    updated_at = excluded.updated_at
+                """,
+                (profile_id, encoded, now),
+            )
+            conn.commit()
+        return now
+
+    def get_shortcuts(self, profile_id: str = "default") -> list[dict[str, Any]] | None:
+        """Return stored custom shortcuts list, or None if not saved yet."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT shortcuts_json FROM custom_shortcuts WHERE profile_id = ?",
+                (profile_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            parsed = json.loads(row["shortcuts_json"])
+            return parsed if isinstance(parsed, list) else None
+        except json.JSONDecodeError:
+            return None

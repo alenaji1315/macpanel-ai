@@ -3,8 +3,53 @@
 from __future__ import annotations
 
 import hmac
+import platform
+import re
 import secrets
+import subprocess
 import time
+from typing import Callable
+
+ApprovalPrompter = Callable[[str, str], bool]
+
+
+def _sanitize_label(raw: str, fallback: str = "Android Device") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9 ._()-]", "", str(raw or "")).strip()[:48]
+    return cleaned or fallback
+
+
+def prompt_macos_approval(device_name: str, peer_ip: str = "unknown") -> bool:
+    """Show a native macOS Allow/Deny dialog using safe argv passing (no injection)."""
+    if platform.system() != "Darwin":
+        return False
+
+    safe_device = _sanitize_label(device_name, "Android Device")
+    safe_ip = _sanitize_label(peer_ip, "local network")
+    script = (
+        "on run argv\n"
+        "  set devName to item 1 of argv\n"
+        "  set peerIp to item 2 of argv\n"
+        '  set msg to devName & " (" & peerIp & ") wants to connect to MacPanel AI."\n'
+        '  set res to display dialog msg with title "MacPanel AI Connection Request" '
+        'buttons {"Deny", "Allow"} default button "Allow" cancel button "Deny" '
+        "with icon caution giving up after 45\n"
+        "  if gave up of res then return \"DENY\"\n"
+        '  if button returned of res is "Allow" then return "ALLOW"\n'
+        '  return "DENY"\n'
+        "end run"
+    )
+    try:
+        proc = subprocess.run(
+            ["osascript", "-e", script, safe_device, safe_ip],
+            shell=False,
+            capture_output=True,
+            text=True,
+            timeout=50,
+            check=False,
+        )
+        return proc.returncode == 0 and proc.stdout.strip() == "ALLOW"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 class PairingManager:

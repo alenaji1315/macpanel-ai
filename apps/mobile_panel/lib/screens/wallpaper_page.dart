@@ -7,7 +7,7 @@ import '../services/layout_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/connection_header.dart';
 
-/// Slide 1: Full-screen sky-blue Wallpaper & Clock home screen.
+/// Slide 1: Full-landscape sky-blue Wallpaper & Clock desk display.
 class WallpaperPage extends StatefulWidget {
   const WallpaperPage({
     super.key,
@@ -103,19 +103,18 @@ class _WallpaperPageState extends State<WallpaperPage> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Decorative sky-blue wallpaper orbs
         Positioned(
-          top: -70,
-          right: -50,
+          top: -90,
+          right: -40,
           child: Container(
-            width: 240,
-            height: 240,
+            width: 300,
+            height: 300,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 colors: [
                   Colors.white.withValues(alpha: 0.72),
-                  AppColors.skySoft.withValues(alpha: 0.15),
+                  AppColors.skySoft.withValues(alpha: 0.16),
                   Colors.transparent,
                 ],
               ),
@@ -123,16 +122,16 @@ class _WallpaperPageState extends State<WallpaperPage> {
           ),
         ),
         Positioned(
-          bottom: 40,
-          left: -80,
+          bottom: -80,
+          left: -70,
           child: Container(
-            width: 280,
-            height: 280,
+            width: 320,
+            height: 320,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 colors: [
-                  AppColors.skyLight.withValues(alpha: 0.32),
+                  AppColors.skyLight.withValues(alpha: 0.34),
                   AppColors.skyTint.withValues(alpha: 0.08),
                   Colors.transparent,
                 ],
@@ -141,7 +140,7 @@ class _WallpaperPageState extends State<WallpaperPage> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+          padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
           child: Column(
             children: [
               Row(
@@ -154,11 +153,11 @@ class _WallpaperPageState extends State<WallpaperPage> {
                       onTapBadge: widget.onOpenPairing,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   IconButton.filledTonal(
                     onPressed: widget.onOpenLayouts,
                     style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.8),
+                      backgroundColor: Colors.white.withValues(alpha: 0.85),
                       foregroundColor: AppColors.skyDeep,
                     ),
                     icon: const Icon(Icons.view_quilt_outlined, size: 20),
@@ -166,157 +165,198 @@ class _WallpaperPageState extends State<WallpaperPage> {
                   ),
                 ],
               ),
-              const Spacer(flex: 2),
-              // Hero live clock
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    _formatTime(_now),
-                    style: const TextStyle(
-                      fontSize: 80,
-                      fontWeight: FontWeight.w800,
-                      height: 1.0,
-                      color: AppColors.textPrimary,
-                      letterSpacing: -3.2,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    _formatAmPm(_now),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.skyDeep,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _formatDate(_now),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 22),
-              // Glanceable status pills
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _WallpaperPill(
-                    icon: Icons.memory_rounded,
-                    label: 'CPU ${metrics.cpu.percent.round()}%',
-                    onTap: widget.onSwipeNext,
-                  ),
-                  _WallpaperPill(
-                    icon: Icons.videogame_asset_outlined,
-                    label: metrics.gpu != null
-                        ? 'GPU ${metrics.gpu!.percent.round()}%'
-                        : 'GPU —',
-                    onTap: widget.onSwipeNext,
-                  ),
-                  _WallpaperPill(
-                    icon: Icons.auto_awesome_rounded,
-                    label: 'Health ${widget.agent.insights.healthScore}',
-                    onTap: widget.onOpenInsights,
-                  ),
-                ],
-              ),
-              const Spacer(flex: 2),
-              // Wallpaper selector dots
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: AppTheme.cardDecoration(radius: 24),
+              Expanded(
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    const Icon(
-                      Icons.wallpaper_rounded,
-                      size: 16,
-                      color: AppColors.skyDeep,
-                    ),
-                    const SizedBox(width: 8),
-                    for (final wp in _wallpapers) ...[
-                      InkWell(
-                        onTap: () => widget.layoutStore.setTheme(wp.$1),
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: activeTheme == wp.$1
-                                ? AppColors.skyTint
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 11,
-                                height: 11,
-                                decoration: BoxDecoration(
-                                  color: wp.$3,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white,
-                                    width: 1.5,
+                    // Left: Hero clock & date
+                    Expanded(
+                      flex: 6,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  _formatTime(_now),
+                                  style: const TextStyle(
+                                    fontSize: 96,
+                                    fontWeight: FontWeight.w800,
+                                    height: 0.95,
+                                    color: AppColors.textPrimary,
+                                    letterSpacing: -3.5,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                wp.$2,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: activeTheme == wp.$1
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: AppColors.textPrimary,
+                                const SizedBox(width: 8),
+                                Text(
+                                  _formatAmPm(_now),
+                                  style: const TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.skyDeep,
+                                  ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _formatDate(_now),
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    // Right: Quick stats, wallpaper selector & swipe cue
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _WallpaperPill(
+                                icon: Icons.memory_rounded,
+                                label: 'CPU ${metrics.cpu.percent.round()}%',
+                                onTap: widget.onSwipeNext,
+                              ),
+                              _WallpaperPill(
+                                icon: Icons.videogame_asset_outlined,
+                                label: metrics.gpu != null
+                                    ? 'GPU ${metrics.gpu!.percent.round()}%'
+                                    : 'GPU —',
+                                onTap: widget.onSwipeNext,
+                              ),
+                              _WallpaperPill(
+                                icon: Icons.developer_board_rounded,
+                                label: 'RAM ${metrics.memory.percent.round()}%',
+                                onTap: widget.onSwipeNext,
+                              ),
+                              _WallpaperPill(
+                                icon: Icons.auto_awesome_rounded,
+                                label:
+                                    'Health ${widget.agent.insights.healthScore}',
+                                onTap: widget.onOpenInsights,
                               ),
                             ],
                           ),
-                        ),
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: AppTheme.cardDecoration(radius: 22),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.wallpaper_rounded,
+                                  size: 15,
+                                  color: AppColors.skyDeep,
+                                ),
+                                const SizedBox(width: 6),
+                                for (final wp in _wallpapers)
+                                  InkWell(
+                                    onTap: () =>
+                                        widget.layoutStore.setTheme(wp.$1),
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: activeTheme == wp.$1
+                                            ? AppColors.skyTint
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 10,
+                                            height: 10,
+                                            decoration: BoxDecoration(
+                                              color: wp.$3,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 1.4,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            wp.$2,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: activeTheme == wp.$1
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w600,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          InkWell(
+                            onTap: widget.onSwipeNext,
+                            borderRadius: BorderRadius.circular(18),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      'Swipe for stats',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.skyDeep,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 16,
+                                    color: AppColors.skyDeep,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: widget.onSwipeNext,
-                borderRadius: BorderRadius.circular(20),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Swipe for CPU, GPU & stats',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.skyDeep,
-                        ),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 16,
-                        color: AppColors.skyDeep,
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ],
@@ -341,7 +381,7 @@ class _WallpaperPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.85),
+      color: Colors.white.withValues(alpha: 0.88),
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: onTap,

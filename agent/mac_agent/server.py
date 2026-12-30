@@ -14,11 +14,11 @@ from controls import ControlError, MacControlExecutor
 from discovery import MdnsAdvertiser
 from insights import PerformanceInsightsEngine
 from metrics import SystemMetricsCollector
-from pairing import PairingManager
+from pairing import ApprovalPrompter, PairingManager, prompt_macos_approval
 from protocol import build_error, build_message, parse_message
 from storage import DeviceStore
 
-AGENT_VERSION = "0.5.0"
+AGENT_VERSION = "0.6.0"
 MIN_INTERVAL_MS = 250
 MAX_INTERVAL_MS = 10_000
 DEFAULT_INTERVAL_MS = 1_000
@@ -48,6 +48,7 @@ class MacPanelAgentServer:
         control_executor: MacControlExecutor | None = None,
         device_store: DeviceStore | None = None,
         pairing_manager: PairingManager | None = None,
+        approval_prompter: ApprovalPrompter | None = None,
         auth_required: bool = True,
         enable_mdns: bool = True,
         ssl_context: ssl.SSLContext | None = None,
@@ -62,6 +63,7 @@ class MacPanelAgentServer:
         self.auth_required = auth_required
         self.device_store = device_store or DeviceStore()
         self.pairing_manager = pairing_manager or PairingManager()
+        self.approval_prompter = approval_prompter or prompt_macos_approval
         self.enable_mdns = enable_mdns
         self.ssl_context = ssl_context
 
@@ -82,6 +84,7 @@ class MacPanelAgentServer:
             "layouts",
             "insights",
             "processes",
+            "shortcuts",
         ]
 
     async def handle_client(self, websocket: ServerConnection) -> None:
@@ -133,6 +136,10 @@ class MacPanelAgentServer:
 
         if msg_type == "auth.pair_request":
             await self._handle_pair_request(websocket, session, payload, msg_id)
+            return
+
+        if msg_type == "auth.approve_request":
+            await self._handle_approve_request(websocket, session, payload, msg_id)
             return
 
         if msg_type == "auth.login":
@@ -292,6 +299,39 @@ class MacPanelAgentServer:
             )
             return
 
+        if msg_type == "shortcuts.list":
+            saved = self.device_store.get_shortcuts()
+            await websocket.send(
+                build_message(
+                    "shortcuts.update",
+                    {"shortcuts": saved if saved is not None else []},
+                    msg_id=msg_id,
+                )
+            )
+            return
+
+        if msg_type == "shortcuts.save":
+            raw_shortcuts = payload.get("shortcuts")
+            if not isinstance(raw_shortcuts, list):
+                await websocket.send(
+                    build_error("INVALID_PARAM", "'shortcuts' must be a list.", msg_id=msg_id)
+                )
+                return
+            updated_at = self.device_store.save_shortcuts(raw_shortcuts)
+            encoded = build_message(
+                "shortcuts.update",
+                {"shortcuts": raw_shortcuts, "updated_at": updated_at},
+                msg_id=msg_id,
+            )
+            # Push live shortcut updates to all authenticated clients (phone + web editor)
+            for ws, client_session in list(self._clients.items()):
+                if client_session.authenticated:
+                    try:
+                        await ws.send(encoded)
+                    except ConnectionClosed:
+                        pass
+            return
+
         await websocket.send(
             build_error(
                 "UNKNOWN_TYPE",
@@ -328,6 +368,59 @@ class MacPanelAgentServer:
             "Next pairing code (for additional devices): %s",
             self.pairing_manager.current_code(),
         )
+        await websocket.send(
+            build_message(
+                "auth.pair_response",
+                {
+                    "device_id": device_id,
+                    "token": token,
+                    "mac_name": self.mac_name,
+                    "agent_version": AGENT_VERSION,
+                    "capabilities": self.capabilities(),
+                },
+                msg_id=msg_id,
+            )
+        )
+
+    async def _handle_approve_request(
+        self,
+        websocket: ServerConnection,
+        session: _ClientSession,
+        payload: dict,
+        msg_id: str | None,
+    ) -> None:
+        device_name = str(payload.get("device_name", "Android Panel")).strip()[:64] or "Android Panel"
+        peer = websocket.remote_address
+        peer_ip = str(peer[0]) if isinstance(peer, tuple) and peer else "local network"
+
+        logger.info("Requesting macOS popup approval for %r (%s)...", device_name, peer_ip)
+        await websocket.send(
+            build_message(
+                "auth.approval_pending",
+                {"message": "Approve the connection popup on your Mac."},
+                msg_id=msg_id,
+            )
+        )
+
+        approved = await asyncio.to_thread(
+            self.approval_prompter, device_name, peer_ip
+        )
+        if not approved:
+            logger.warning("Connection denied on Mac for %r (%s)", device_name, peer_ip)
+            await websocket.send(
+                build_error(
+                    "PAIR_DENIED",
+                    "Connection was denied or timed out on your Mac.",
+                    msg_id=msg_id,
+                )
+            )
+            return
+
+        device_id, token = self.device_store.register_device(device_name)
+        session.authenticated = True
+        session.device_id = device_id
+        session.device_name = device_name
+        logger.info("Approved and paired %r (%s)", device_name, device_id)
         await websocket.send(
             build_message(
                 "auth.pair_response",

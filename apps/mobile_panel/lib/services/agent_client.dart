@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../models/performance_insight.dart';
+import '../models/shortcut_item.dart';
 import '../models/system_metrics.dart';
 import 'mock_agent_service.dart';
 
@@ -58,6 +59,7 @@ class AgentClient extends ChangeNotifier {
   SystemMetrics? _liveMetrics;
   PerformanceInsights? _liveInsights;
   List<ProcessSummary> _liveProcesses = const [];
+  List<ShortcutItem> _shortcuts = ShortcutItem.defaults();
   bool _loadingProcesses = false;
   final List<double> _liveCpuHistory = [];
   final List<double> _liveMemoryHistory = [];
@@ -123,6 +125,8 @@ class AgentClient extends ChangeNotifier {
   ];
 
   bool get isLoadingProcesses => _loadingProcesses;
+
+  List<ShortcutItem> get shortcuts => List.unmodifiable(_shortcuts);
 
   List<ProcessSummary> get runningProcesses =>
       (!isDemoMode && _liveProcesses.isNotEmpty)
@@ -214,13 +218,16 @@ class AgentClient extends ChangeNotifier {
     }
   }
 
-  /// Execute an allowlisted macOS action when paired, or emit demo feedback.
+  /// Execute an allowlisted macOS action when paired, or prompt to connect.
   void executeAction(String action, String label,
       [Map<String, dynamic> params = const {}]) {
     if (isConnected) {
       sendControl(action, params);
     } else {
-      onFeedback?.call('Demo: "$label" runs on your Mac when paired.');
+      onFeedback?.call(
+        'Not connected — tap "Connect" on Slide 1 (USB or Wi-Fi).',
+        isError: true,
+      );
     }
   }
 
@@ -270,6 +277,36 @@ class AgentClient extends ChangeNotifier {
       {'sort_by': sortBy, 'limit': limit},
       id: 'proc-$_commandSeq',
     );
+    notifyListeners();
+  }
+
+  void closeProcess(int pid, {bool force = false}) {
+    if (!isConnected) {
+      onFeedback?.call(
+        'Pair with your Mac first to close running processes.',
+        isError: true,
+      );
+      return;
+    }
+    sendControl('process.kill', {'pid': pid, 'force': force});
+  }
+
+  void fetchShortcuts() {
+    if (!isConnected) return;
+    _commandSeq += 1;
+    _send('shortcuts.list', {}, id: 'sc-$_commandSeq');
+  }
+
+  void saveShortcuts(List<ShortcutItem> items) {
+    _shortcuts = List<ShortcutItem>.from(items);
+    if (isConnected) {
+      _commandSeq += 1;
+      _send(
+        'shortcuts.save',
+        {'shortcuts': [for (final s in _shortcuts) s.toJson()]},
+        id: 'sc-$_commandSeq',
+      );
+    }
     notifyListeners();
   }
 
@@ -390,12 +427,21 @@ class AgentClient extends ChangeNotifier {
           _markConnected();
         } else if (_deviceId != null && _token != null && pairCode.isEmpty) {
           _send('auth.login', {'device_id': _deviceId, 'token': _token});
-        } else {
+        } else if (pairCode.isNotEmpty) {
           _send('auth.pair_request', {
             'device_name': deviceName,
             'pair_code': pairCode,
           });
+        } else {
+          // One-tap native macOS Allow/Deny popup (no 6-digit code required!)
+          _send('auth.approve_request', {'device_name': deviceName});
         }
+        notifyListeners();
+      case 'auth.approval_pending':
+        _status = AgentConnectionStatus.pairing;
+        final msg = payload['message'] as String? ??
+            'Click Allow on your Mac popup to connect.';
+        onFeedback?.call(msg);
         notifyListeners();
       case 'auth.pair_response':
         _deviceId = payload['device_id'] as String?;
@@ -448,7 +494,24 @@ class AgentClient extends ChangeNotifier {
         if (message != null && action != 'volume.get') {
           onFeedback?.call(message);
         }
+        if (action == 'process.kill') {
+          Future<void>.delayed(
+            const Duration(milliseconds: 450),
+            () {
+              if (isConnected) requestProcesses();
+            },
+          );
+        }
         notifyListeners();
+      case 'shortcuts.update':
+        final rawList = (payload['shortcuts'] as List<dynamic>? ?? const []);
+        if (rawList.isNotEmpty) {
+          _shortcuts = [
+            for (final item in rawList)
+              if (item is Map<String, dynamic>) ShortcutItem.fromJson(item),
+          ];
+          notifyListeners();
+        }
       case 'layout.saved':
         onFeedback?.call('Layout synced to Mac SQLite database.');
       case 'layout.list_response':
@@ -467,7 +530,9 @@ class AgentClient extends ChangeNotifier {
             code == 'INVALID_PARAM' ||
             code == 'CONTROL_FAILED') {
           onFeedback?.call(message, isError: true);
-        } else if (code == 'INVALID_PAIR_CODE' || code == 'UNAUTHORIZED') {
+        } else if (code == 'INVALID_PAIR_CODE' ||
+            code == 'UNAUTHORIZED' ||
+            code == 'PAIR_DENIED') {
           _manualDisconnect = true;
           _cancelReconnect();
           _status = AgentConnectionStatus.error;
@@ -483,6 +548,7 @@ class AgentClient extends ChangeNotifier {
     _reconnectAttempts = 0;
     _send('metrics.subscribe', {'interval_ms': _intervalMs});
     sendControl('volume.get');
+    fetchShortcuts();
     requestProcesses();
   }
 

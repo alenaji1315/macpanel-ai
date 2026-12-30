@@ -24,7 +24,7 @@ class ConnectionHeader extends StatelessWidget {
       AgentConnectionStatus.connected => (
           AppColors.onlineBg,
           AppColors.online,
-          'Paired Live',
+          'Connected',
         ),
       AgentConnectionStatus.connecting => (
           AppColors.skyTint,
@@ -32,9 +32,9 @@ class ConnectionHeader extends StatelessWidget {
           'Connecting…',
         ),
       AgentConnectionStatus.pairing => (
-          AppColors.skyTint,
-          AppColors.skyDeep,
-          'Pairing…',
+          AppColors.warningBg,
+          AppColors.warning,
+          'Approve on Mac…',
         ),
       AgentConnectionStatus.reconnecting => (
           AppColors.warningBg,
@@ -46,9 +46,11 @@ class ConnectionHeader extends StatelessWidget {
           AppColors.danger,
           'Reconnect',
         ),
-      AgentConnectionStatus.demo => isStreaming
-          ? (AppColors.onlineBg, AppColors.online, 'Demo · Pair')
-          : (AppColors.warningBg, AppColors.warning, 'Paused · Pair'),
+      AgentConnectionStatus.demo => (
+          AppColors.skyTint,
+          AppColors.skyDeep,
+          'Connect',
+        ),
     };
 
     return Row(

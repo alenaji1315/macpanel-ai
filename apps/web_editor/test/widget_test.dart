@@ -56,4 +56,25 @@ void main() {
     expect(EditorWidgetType.quickControls.key, 'quick_controls');
     expect(EditorWidgetType.aiInsight.key, 'ai_insight');
   });
+
+  testWidgets('Switches to Shortcuts tab and renders editor', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = EditorController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(MacPanelWebEditorApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Shortcuts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shortcuts Editor'), findsOneWidget);
+    expect(find.text('Add Shortcut'), findsOneWidget);
+    expect(find.text('Lock Screen'), findsOneWidget);
+  });
 }

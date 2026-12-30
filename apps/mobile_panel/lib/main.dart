@@ -1,10 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/layouts_screen.dart';
-import 'screens/monitoring_page.dart';
+import 'screens/load_page.dart';
 import 'screens/music_page.dart';
 import 'screens/processes_page.dart';
 import 'screens/shortcuts_page.dart';
+import 'screens/storage_power_page.dart';
+import 'screens/trends_network_page.dart';
 import 'screens/wallpaper_page.dart';
 import 'services/agent_client.dart';
 import 'services/layout_store.dart';
@@ -12,7 +15,13 @@ import 'theme/app_theme.dart';
 import 'widgets/insights_sheet.dart';
 import 'widgets/pairing_sheet.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runApp(const MacPanelApp());
 }
 
@@ -52,7 +61,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  static const int _pageCount = 5;
+  static const int _pageCount = 7;
 
   late final AgentClient _agent;
   late final LayoutStore _layouts;
@@ -88,7 +97,7 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _selectedIndex = index);
     _pageController.animateToPage(
       index,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
     );
   }
@@ -105,7 +114,23 @@ class _HomeShellState extends State<HomeShell> {
       );
   }
 
-  Future<void> _handleAction(String action, String label) async {
+  Future<void> _handleAction(
+    String action,
+    String label, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    if (action == 'volume.mute.toggle') {
+      _agent.toggleMute();
+      return;
+    }
+    if (action == 'ui.insights') {
+      _openInsightsSheet();
+      return;
+    }
+    if (action == 'ui.layouts') {
+      _openLayoutsPage();
+      return;
+    }
     if (action == 'system.empty_trash') {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -129,7 +154,7 @@ class _HomeShellState extends State<HomeShell> {
       );
       if (confirmed != true) return;
     }
-    _agent.executeAction(action, label);
+    _agent.executeAction(action, label, params);
   }
 
   void _openPairingSheet() {
@@ -164,15 +189,10 @@ class _HomeShellState extends State<HomeShell> {
               child: Scaffold(
                 backgroundColor: Colors.transparent,
                 appBar: AppBar(title: const Text('Layouts & Widgets')),
-                body: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
-                    child: LayoutsScreen(
-                      layoutStore: _layouts,
-                      agent: _agent,
-                      onFeedback: _showFeedback,
-                    ),
-                  ),
+                body: LayoutsScreen(
+                  layoutStore: _layouts,
+                  agent: _agent,
+                  onFeedback: _showFeedback,
                 ),
               ),
             );
@@ -194,106 +214,73 @@ class _HomeShellState extends State<HomeShell> {
           child: Scaffold(
             backgroundColor: Colors.transparent,
             body: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: Column(
+              child: Stack(
+                children: [
+                  PageView(
+                    controller: _pageController,
+                    physics: const BouncingScrollPhysics(),
+                    onPageChanged: (index) {
+                      setState(() => _selectedIndex = index);
+                      if (index == 6 && _agent.isConnected) {
+                        _agent.requestProcesses();
+                      }
+                    },
                     children: [
-                      Expanded(
-                        child: PageView(
-                          controller: _pageController,
-                          physics: const BouncingScrollPhysics(),
-                          onPageChanged: (index) {
-                            setState(() => _selectedIndex = index);
-                            if (index == 4 && _agent.isConnected) {
-                              _agent.requestProcesses();
-                            }
-                          },
-                          children: [
-                            WallpaperPage(
-                              agent: _agent,
-                              layoutStore: _layouts,
-                              onOpenPairing: _openPairingSheet,
-                              onOpenLayouts: _openLayoutsPage,
-                              onOpenInsights: _openInsightsSheet,
-                              onSwipeNext: () => _goToPage(1),
-                            ),
-                            MonitoringPage(
-                              agent: _agent,
-                              onOpenInsights: _openInsightsSheet,
-                            ),
-                            MusicPage(agent: _agent),
-                            ShortcutsPage(
-                              agent: _agent,
-                              onAction: _handleAction,
-                              onOpenInsights: _openInsightsSheet,
-                              onOpenLayouts: _openLayoutsPage,
-                            ),
-                            ProcessesPage(agent: _agent),
-                          ],
-                        ),
+                      // Slide 1: Wallpaper & Clock
+                      WallpaperPage(
+                        agent: _agent,
+                        layoutStore: _layouts,
+                        onOpenPairing: _openPairingSheet,
+                        onOpenLayouts: _openLayoutsPage,
+                        onOpenInsights: _openInsightsSheet,
+                        onSwipeNext: () => _goToPage(1),
                       ),
-                      // Smooth sliding page dots
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4, bottom: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (var i = 0; i < _pageCount; i++)
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 220),
-                                margin: const EdgeInsets.symmetric(horizontal: 4),
-                                width: _selectedIndex == i ? 22 : 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: _selectedIndex == i
-                                      ? AppColors.skyPrimary
-                                      : AppColors.skySoft,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                          ],
-                        ),
+                      // Slide 2: CPU Load, GPU Load, Memory
+                      LoadPage(agent: _agent),
+                      // Slide 3: CPU Cores & Trends, Network Activity
+                      TrendsNetworkPage(agent: _agent),
+                      // Slide 4: Storage, Battery & AI Insight
+                      StoragePowerPage(
+                        agent: _agent,
+                        onOpenInsights: _openInsightsSheet,
                       ),
+                      // Slide 5: Music / Song & YouTube Music in Chrome
+                      MusicPage(agent: _agent),
+                      // Slide 6: Shortcut Keys with real brand icons
+                      ShortcutsPage(
+                        agent: _agent,
+                        onAction: _handleAction,
+                      ),
+                      // Slide 7: Running Processes (tap to Close / Force Quit)
+                      ProcessesPage(agent: _agent),
                     ],
                   ),
-                ),
-              ),
-            ),
-            bottomNavigationBar: Container(
-              decoration: const BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: AppColors.surfaceBorder, width: 1),
-                ),
-              ),
-              child: NavigationBar(
-                selectedIndex: _selectedIndex,
-                onDestinationSelected: _goToPage,
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.wallpaper_outlined),
-                    selectedIcon: Icon(Icons.wallpaper_rounded),
-                    label: 'Wallpaper',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.speed_outlined),
-                    selectedIcon: Icon(Icons.speed_rounded),
-                    label: 'System',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.music_note_outlined),
-                    selectedIcon: Icon(Icons.music_note_rounded),
-                    label: 'Music',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.grid_view_outlined),
-                    selectedIcon: Icon(Icons.grid_view_rounded),
-                    label: 'Shortcuts',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.list_alt_outlined),
-                    selectedIcon: Icon(Icons.list_alt_rounded),
-                    label: 'Processes',
+                  // Minimal floating page indicator dots (no bottom bar)
+                  Positioned(
+                    bottom: 6,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (var i = 0; i < _pageCount; i++)
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              margin: const EdgeInsets.symmetric(horizontal: 3),
+                              width: _selectedIndex == i ? 16 : 5,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: _selectedIndex == i
+                                    ? AppColors.skyPrimary
+                                        .withValues(alpha: 0.85)
+                                    : AppColors.skyDeep.withValues(alpha: 0.22),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -1,193 +1,331 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/shortcut_item.dart';
 import '../services/agent_client.dart';
 import '../theme/app_theme.dart';
+import '../widgets/shortcut_brand_icon.dart';
 
-/// Slide 4: Tactile Stream Deck-style shortcut keys grid for macOS.
+/// Slide 6: Dynamic Stream Deck-style shortcut keys grid with real brand symbols.
 class ShortcutsPage extends StatelessWidget {
   const ShortcutsPage({
     super.key,
     required this.agent,
     required this.onAction,
-    required this.onOpenInsights,
-    required this.onOpenLayouts,
   });
 
   final AgentClient agent;
-  final void Function(String action, String label) onAction;
-  final VoidCallback onOpenInsights;
-  final VoidCallback onOpenLayouts;
+  final void Function(String action, String label, Map<String, dynamic> params)
+      onAction;
+
+  static const List<(String, String)> _iconOptions = [
+    ('youtube', 'YouTube'),
+    ('youtube_music', 'YT Music'),
+    ('chrome', 'Chrome'),
+    ('spotify', 'Spotify'),
+    ('vscode', 'VS Code'),
+    ('web', 'Website'),
+    ('lock', 'Lock'),
+    ('sleep', 'Sleep'),
+    ('screenshot', 'Screenshot'),
+    ('dark_mode', 'Dark Mode'),
+    ('mute', 'Mute'),
+    ('trash', 'Trash'),
+  ];
+
+  Future<void> _showAddOrEditDialog(
+    BuildContext context, {
+    ShortcutItem? existing,
+  }) async {
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final subCtrl = TextEditingController(text: existing?.subtitle ?? '');
+    final paramCtrl = TextEditingController(
+      text: (existing?.params['name'] ?? existing?.params['url'] ?? '')
+          .toString(),
+    );
+    var selectedAction = existing?.action ?? 'chrome.open_url';
+    var selectedIcon = existing?.iconKey ?? 'youtube';
+
+    final saved = await showDialog<ShortcutItem>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final needsName = selectedAction == 'app.open';
+          final needsUrl =
+              selectedAction == 'url.open' || selectedAction == 'chrome.open_url';
+          return AlertDialog(
+            title: Text(existing == null ? 'Add Shortcut' : 'Edit Shortcut'),
+            content: SizedBox(
+              width: 380,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: titleCtrl,
+                      decoration: const InputDecoration(labelText: 'Title'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: subCtrl,
+                      decoration: const InputDecoration(labelText: 'Subtitle'),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedIcon,
+                      decoration: const InputDecoration(labelText: 'Icon'),
+                      items: [
+                        for (final opt in _iconOptions)
+                          DropdownMenuItem(
+                            value: opt.$1,
+                            child: Row(
+                              children: [
+                                ShortcutBrandIcon(iconKey: opt.$1, size: 22),
+                                const SizedBox(width: 8),
+                                Text(opt.$2),
+                              ],
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => selectedIcon = v);
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedAction,
+                      decoration: const InputDecoration(labelText: 'Action'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'chrome.open_url',
+                          child: Text('Open URL in Chrome'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'url.open',
+                          child: Text('Open URL (Default)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'app.open',
+                          child: Text('Open Mac App'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'system.lock',
+                          child: Text('Lock Screen'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'system.sleep',
+                          child: Text('Sleep Mac'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'system.screenshot',
+                          child: Text('Screenshot'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'system.dark_mode',
+                          child: Text('Toggle Dark Mode'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'volume.mute.toggle',
+                          child: Text('Mute / Unmute'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'media.play_pause',
+                          child: Text('Play / Pause'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'system.empty_trash',
+                          child: Text('Empty Trash'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          setDialogState(() => selectedAction = v);
+                        }
+                      },
+                    ),
+                    if (needsName || needsUrl) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: paramCtrl,
+                        decoration: InputDecoration(
+                          labelText: needsName ? 'App Name' : 'Website URL',
+                          hintText: needsName
+                              ? 'e.g. Google Chrome'
+                              : 'https://youtube.com',
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              if (existing != null)
+                TextButton(
+                  onPressed: () {
+                    final list = agent.shortcuts
+                        .where((s) => s.id != existing.id)
+                        .toList();
+                    agent.saveShortcuts(list);
+                    Navigator.of(context).pop();
+                  },
+                  style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                  child: const Text('Remove'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final title = titleCtrl.text.trim();
+                  if (title.isEmpty) return;
+                  final params = <String, dynamic>{};
+                  if (needsName && paramCtrl.text.trim().isNotEmpty) {
+                    params['name'] = paramCtrl.text.trim();
+                  }
+                  if (needsUrl && paramCtrl.text.trim().isNotEmpty) {
+                    params['url'] = paramCtrl.text.trim();
+                  }
+                  Navigator.of(context).pop(
+                    ShortcutItem(
+                      id: existing?.id ??
+                          'sc_${DateTime.now().millisecondsSinceEpoch}',
+                      title: title,
+                      subtitle: subCtrl.text.trim(),
+                      iconKey: selectedIcon,
+                      action: selectedAction,
+                      params: params,
+                    ),
+                  );
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    titleCtrl.dispose();
+    subCtrl.dispose();
+    paramCtrl.dispose();
+
+    if (saved != null) {
+      final list = List<ShortcutItem>.from(agent.shortcuts);
+      final idx = list.indexWhere((s) => s.id == saved.id);
+      if (idx != -1) {
+        list[idx] = saved;
+      } else {
+        list.add(saved);
+      }
+      agent.saveShortcuts(list);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final tiles = <_ShortcutTileData>[
-      _ShortcutTileData(
-        icon: Icons.lock_outline_rounded,
-        title: 'Lock Screen',
-        subtitle: 'Sleep display',
-        onTap: () => onAction('system.lock', 'Lock Screen'),
-      ),
-      _ShortcutTileData(
-        icon: Icons.bedtime_outlined,
-        title: 'Sleep Mac',
-        subtitle: 'Low power mode',
-        onTap: () => onAction('system.sleep', 'Sleep Mac'),
-      ),
-      _ShortcutTileData(
-        icon: Icons.screenshot_monitor_rounded,
-        title: 'Screenshot',
-        subtitle: 'Save to Desktop',
-        onTap: () => onAction('system.screenshot', 'Screenshot'),
-      ),
-      _ShortcutTileData(
-        icon: Icons.dark_mode_outlined,
-        title: 'Dark Mode',
-        subtitle: 'Toggle theme',
-        onTap: () => onAction('system.dark_mode', 'Appearance'),
-      ),
-      _ShortcutTileData(
-        icon: Icons.volume_off_rounded,
-        title: agent.isMuted ? 'Unmute Mac' : 'Mute Mac',
-        subtitle: agent.isMuted ? 'Audio is muted' : 'Silence output',
-        onTap: agent.toggleMute,
-      ),
-      _ShortcutTileData(
-        icon: Icons.delete_outline_rounded,
-        title: 'Empty Trash',
-        subtitle: 'Confirm first',
-        onTap: () => onAction('system.empty_trash', 'Empty Trash'),
-      ),
-      _ShortcutTileData(
-        icon: Icons.auto_awesome_rounded,
-        title: 'AI Health',
-        subtitle: 'Score ${agent.insights.healthScore}/100',
-        onTap: onOpenInsights,
-      ),
-      _ShortcutTileData(
-        icon: Icons.view_quilt_rounded,
-        title: 'Layouts',
-        subtitle: 'Customize panel',
-        onTap: onOpenLayouts,
-      ),
-    ];
+    final items = agent.shortcuts;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-      children: [
-        const Text(
-          'Shortcut Keys',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
-            letterSpacing: -0.3,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          agent.isConnected
-              ? 'Tap any key to trigger on ${agent.macName}'
-              : 'Demo mode — pair with your Mac to run live keys',
-          style: const TextStyle(
-            fontSize: 12.5,
-            color: AppColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 16),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: tiles.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.25,
-          ),
-          itemBuilder: (context, index) {
-            final tile = tiles[index];
-            return Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: tile.onTap,
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: AppTheme.cardDecoration(radius: 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [AppColors.skyLight, AppColors.skyPrimary],
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.skyPrimary.withValues(alpha: 0.22),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          tile.icon,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tile.title,
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            tile.subtitle,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                'Shortcut Keys',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  agent.isConnected
+                      ? 'Tap to run · long-press to edit'
+                      : 'Not connected — tap Connect on Slide 1',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
                   ),
                 ),
               ),
-            );
-          },
-        ),
-      ],
+              IconButton.filledTonal(
+                onPressed: () => _showAddOrEditDialog(context),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.skyDeep,
+                ),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                tooltip: 'Add Shortcut',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: GridView.builder(
+              itemCount: items.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 1.35,
+              ),
+              itemBuilder: (context, index) {
+                final item = items[index];
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => onAction(item.action, item.title, item.params),
+                    onLongPress: () =>
+                        _showAddOrEditDialog(context, existing: item),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: AppTheme.cardDecoration(radius: 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          ShortcutBrandIcon(iconKey: item.iconKey, size: 40),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (item.subtitle.isNotEmpty)
+                                Text(
+                                  item.subtitle,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
-}
-
-class _ShortcutTileData {
-  const _ShortcutTileData({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
 }

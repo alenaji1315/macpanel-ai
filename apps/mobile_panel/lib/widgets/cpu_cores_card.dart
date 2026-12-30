@@ -133,15 +133,19 @@ class CpuCoresCard extends StatelessWidget {
           Row(
             children: [
               const _MiniLegend(color: AppColors.skyDeep, label: 'CPU %'),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               const _MiniLegend(color: AppColors.skyLight, label: 'RAM %'),
-              const Spacer(),
-              Text(
-                'Load: $loadText',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textMuted,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Load: $loadText',
+                  textAlign: TextAlign.end,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMuted,
+                  ),
                 ),
               ),
             ],

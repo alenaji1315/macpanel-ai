@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'models/editor_layout.dart';
+import 'shortcuts_editor_view.dart';
 import 'state/editor_controller.dart';
 
 void main() {
@@ -77,6 +78,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   late final bool _ownsController;
   final TextEditingController _titleController = TextEditingController();
   String? _lastSyncedWidgetId;
+  int _activeTab = 0; // 0 = Layouts, 1 = Shortcuts
 
   @override
   void initState() {
@@ -226,8 +228,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             children: [
               _buildTopBar(active),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
+                child: _activeTab == 1
+                    ? ShortcutsEditorView(onToast: _toast)
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
                     final wide = constraints.maxWidth >= 900;
                     if (!wide) {
                       return ListView(
@@ -313,6 +317,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
                 ),
               ),
             ],
+          ),
+          SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, icon: Icon(Icons.dashboard_outlined, size: 16), label: Text('Layouts')),
+              ButtonSegment(value: 1, icon: Icon(Icons.grid_view_rounded, size: 16), label: Text('Shortcuts')),
+            ],
+            selected: {_activeTab},
+            onSelectionChanged: (selection) {
+              setState(() => _activeTab = selection.first);
+            },
           ),
           DropdownButtonHideUnderline(
             child: Container(

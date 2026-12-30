@@ -16,6 +16,7 @@ from metrics import SystemMetricsCollector
 from pairing import PairingManager
 from server import DEFAULT_INTERVAL_MS, MacPanelAgentServer
 from storage import DEFAULT_DB_PATH, DeviceStore
+from web_host import DEFAULT_WEB_PORT, WebEditorServer
 
 
 def parse_args() -> argparse.Namespace:
@@ -32,6 +33,12 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=8765,
         help="WebSocket port (default: 8765).",
+    )
+    parser.add_argument(
+        "--web-port",
+        type=int,
+        default=DEFAULT_WEB_PORT,
+        help=f"Local HTTP port for MacPanel Studio web editor (default: {DEFAULT_WEB_PORT}).",
     )
     parser.add_argument(
         "--interval-ms",
@@ -111,14 +118,19 @@ async def _run_server(args: argparse.Namespace) -> None:
         ssl_context=ssl_ctx,
     )
 
+    web_server = WebEditorServer(host="127.0.0.1", port=args.web_port)
+    web_active = web_server.start()
+
     if not args.no_auth:
         scheme = "wss" if ssl_ctx else "ws"
         lan_ip = detect_lan_ip()
-        print("\n=== MacPanel AI Pairing ===")
-        print(f"  Mac Name     : {agent.mac_name}")
-        print(f"  Endpoint     : {scheme}://{args.host}:{args.port} (LAN IP: {lan_ip})")
-        print(f"  Pairing Code : {pairing.current_code()}  (valid 5 min, single-use)")
-        print("===========================\n")
+        print("\n=== MacPanel AI ===")
+        print(f"  Mac Name   : {agent.mac_name}")
+        print(f"  Agent      : {scheme}://{args.host}:{args.port} (LAN IP: {lan_ip})")
+        if web_active:
+            print(f"  Web Editor : http://127.0.0.1:{args.web_port}")
+        print("  Approval   : Native macOS Allow/Deny popup on connect")
+        print("===================\n")
 
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -126,7 +138,10 @@ async def _run_server(args: argparse.Namespace) -> None:
             loop.add_signal_handler(sig, agent.stop)
         except NotImplementedError:
             pass
-    await agent.run()
+    try:
+        await agent.run()
+    finally:
+        web_server.stop()
 
 
 def main() -> None:

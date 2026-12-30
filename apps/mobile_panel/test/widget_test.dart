@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile_panel/main.dart';
@@ -8,9 +10,14 @@ import 'package:mobile_panel/services/agent_client.dart';
 import 'package:mobile_panel/services/layout_store.dart';
 
 void main() {
-  testWidgets('Slides across Wallpaper, System (CPU/GPU), Music, and Shortcuts', (
+  testWidgets('Slides across all 7 fullscreen landscape pages', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final agent = AgentClient(autoStartDemo: false);
     final store = LayoutStore();
     addTearDown(agent.dispose);
@@ -19,35 +26,50 @@ void main() {
     await tester.pumpWidget(MacPanelApp(agentClient: agent, layoutStore: store));
     await tester.pumpAndSettle();
 
+    Future<void> swipeNext() async {
+      await tester.drag(find.byType(MacPanelApp), const Offset(-700, 0));
+      await tester.pumpAndSettle();
+    }
+
     // Slide 1: Wallpaper
     expect(find.text('MacPanel AI'), findsOneWidget);
-    expect(find.text('Swipe for CPU, GPU & stats'), findsOneWidget);
+    expect(find.text('Swipe for stats'), findsOneWidget);
 
-    // Slide 2: System (CPU & GPU)
-    await tester.tap(find.text('System'));
-    await tester.pumpAndSettle();
-    expect(find.text('System Monitor'), findsOneWidget);
+    // Slide 2: CPU, GPU, Memory
+    await swipeNext();
     expect(find.text('CPU Load'), findsOneWidget);
     expect(find.text('GPU Load'), findsOneWidget);
+    expect(find.text('Memory'), findsOneWidget);
 
-    // Slide 3: Music / Song settings
-    await tester.tap(find.text('Music'));
-    await tester.pumpAndSettle();
+    // Slide 3: CPU Cores & Trends, Network Activity
+    await swipeNext();
+    expect(find.text('CPU Cores & Trends'), findsOneWidget);
+    expect(find.text('Network Activity'), findsOneWidget);
+
+    // Slide 4: Storage & Battery
+    await swipeNext();
+    expect(find.text('Storage & Battery'), findsOneWidget);
+    expect(find.text('Storage'), findsOneWidget);
+
+    // Slide 5: Music / YouTube Music
+    await swipeNext();
     expect(find.text('Song & Audio'), findsOneWidget);
-    expect(find.text('Master Volume'), findsOneWidget);
+    expect(find.text('Open YT Music'), findsOneWidget);
 
-    // Slide 4: Shortcut Keys
-    await tester.tap(find.text('Shortcuts'));
-    await tester.pumpAndSettle();
+    // Slide 6: Shortcut Keys with brand logos
+    await swipeNext();
     expect(find.text('Shortcut Keys'), findsOneWidget);
+    expect(find.text('YouTube'), findsOneWidget);
+    expect(find.text('YT Music'), findsOneWidget);
     expect(find.text('Lock Screen'), findsOneWidget);
-    expect(find.text('Screenshot'), findsOneWidget);
 
-    // Slide 5: Running Processes
-    await tester.tap(find.text('Processes'));
-    await tester.pumpAndSettle();
+    // Slide 7: Running Processes
+    await swipeNext();
     expect(find.text('Running Processes'), findsOneWidget);
     expect(find.text('Google Chrome'), findsOneWidget);
+    await tester.tap(find.text('Google Chrome'));
+    await tester.pumpAndSettle();
+    expect(find.text('Force Quit'), findsOneWidget);
   });
 
   test('LayoutStore supports create, reorder, visibility, and JSON roundtrip', () {
@@ -73,9 +95,14 @@ void main() {
     expect(store.layouts.any((l) => l.layoutId == created.layoutId), isFalse);
   });
 
-  testWidgets('Opens pairing sheet from status badge on Wallpaper page', (
+  testWidgets('Opens USB & Wi-Fi connection sheet from Connect badge', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final agent = AgentClient(autoStartDemo: false);
     final store = LayoutStore();
     addTearDown(agent.dispose);
@@ -84,11 +111,14 @@ void main() {
     await tester.pumpWidget(MacPanelApp(agentClient: agent, layoutStore: store));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Paused · Pair'));
+    expect(find.text('Demo · Pair'), findsNothing);
+    await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Connect & Pair Mac'), findsOneWidget);
-    expect(find.text('Pair & Connect'), findsOneWidget);
+    expect(find.text('Connect to Mac'), findsOneWidget);
+    expect(find.text('USB'), findsOneWidget);
+    expect(find.text('Wi-Fi'), findsOneWidget);
+    expect(find.text('Connect via USB'), findsOneWidget);
   });
 
   test('SystemMetrics.fromJson parses GPU, battery, and null values', () {

@@ -91,6 +91,34 @@ class ControlsTests(unittest.TestCase):
         dark_state = executor.execute("system.dark_mode")
         self.assertTrue(dark_state["dark_mode"])
 
+        app_state = executor.execute("app.open", {"name": "Calculator"})
+        self.assertEqual(app_state["app"], "Calculator")
+
+        with self.assertRaises(ControlError):
+            executor.execute("url.open", {"url": "file:///etc/passwd"})
+
+        url_state = executor.execute("url.open", {"url": "https://github.com"})
+        self.assertIn("github.com", url_state["message"])
+
+        ytm_state = executor.execute(
+            "chrome.open_url", {"url": "https://music.youtube.com"}
+        )
+        self.assertIn("Chrome", ytm_state["message"])
+        self.assertIn("Google Chrome", calls[-1])
+
+        lock_state = executor.execute("system.lock")
+        self.assertIn("locked", lock_state["message"].lower())
+        self.assertIn("osascript", calls[-1])
+
+        # Safety: refuse killing PID 1 or own PID
+        with self.assertRaises(ControlError):
+            executor.execute("process.kill", {"pid": 1})
+
+        import os
+
+        with self.assertRaises(ControlError):
+            executor.execute("process.kill", {"pid": os.getpid()})
+
 
 class InsightsTests(unittest.TestCase):
     def test_insights_flags_high_cpu_disk_and_low_battery(self) -> None:
@@ -195,6 +223,17 @@ class SecurityAndPairingTests(unittest.TestCase):
             self.assertTrue(store.delete_layout("creator"))
             self.assertEqual(store.list_layouts(), [])
 
+    def test_shortcuts_storage_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = DeviceStore(Path(tmp) / "agent.db")
+            self.assertIsNone(store.get_shortcuts())
+            items = [
+                {"id": "s1", "title": "Chrome", "action": "app.open", "params": {"name": "Google Chrome"}}
+            ]
+            store.save_shortcuts(items)
+            loaded = store.get_shortcuts()
+            self.assertEqual(loaded, items)
+
 
 class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_auth_gating_pairing_login_and_controls(self) -> None:
@@ -289,6 +328,57 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(snap["type"], "metrics.update")
 
         self.assertEqual(len(commands_run), 1)
+
+    async def test_one_tap_macos_approval_allow_and_deny(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = DeviceStore(Path(tmp) / "agent.db")
+            allow_flag = [True]
+
+            agent = MacPanelAgentServer(
+                host="127.0.0.1",
+                port=0,
+                device_store=store,
+                approval_prompter=lambda name, ip: allow_flag[0],
+                auth_required=True,
+                enable_mdns=False,
+            )
+
+            async with serve(agent.handle_client, "127.0.0.1", 0) as ws_server:
+                port = ws_server.sockets[0].getsockname()[1]
+                url = f"ws://127.0.0.1:{port}"
+
+                # Allow flow
+                async with connect(url) as client:
+                    await asyncio.wait_for(client.recv(), timeout=2)  # welcome
+                    await client.send(
+                        build_message(
+                            "auth.approve_request",
+                            {"device_name": "Pixel 9"},
+                            msg_id="a1",
+                        )
+                    )
+                    pending = json.loads(await asyncio.wait_for(client.recv(), timeout=2))
+                    self.assertEqual(pending["type"], "auth.approval_pending")
+                    ok = json.loads(await asyncio.wait_for(client.recv(), timeout=2))
+                    self.assertEqual(ok["type"], "auth.pair_response")
+                    self.assertIn("token", ok["payload"])
+
+                # Deny flow
+                allow_flag[0] = False
+                async with connect(url) as client2:
+                    await asyncio.wait_for(client2.recv(), timeout=2)  # welcome
+                    await client2.send(
+                        build_message(
+                            "auth.approve_request",
+                            {"device_name": "Unknown Phone"},
+                            msg_id="a2",
+                        )
+                    )
+                    pending2 = json.loads(await asyncio.wait_for(client2.recv(), timeout=2))
+                    self.assertEqual(pending2["type"], "auth.approval_pending")
+                    denied = json.loads(await asyncio.wait_for(client2.recv(), timeout=2))
+                    self.assertEqual(denied["type"], "error")
+                    self.assertEqual(denied["payload"]["code"], "PAIR_DENIED")
 
 
 if __name__ == "__main__":
