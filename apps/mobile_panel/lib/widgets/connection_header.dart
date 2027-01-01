@@ -59,11 +59,7 @@ class ConnectionHeader extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [AppColors.skyLight, AppColors.skyDeep],
-            ),
+            color: const Color(0xFF00030C),
             borderRadius: BorderRadius.circular(14),
             boxShadow: [
               BoxShadow(
@@ -73,10 +69,10 @@ class ConnectionHeader extends StatelessWidget {
               ),
             ],
           ),
-          child: const Icon(
-            Icons.laptop_mac_rounded,
-            color: Colors.white,
-            size: 24,
+          clipBehavior: Clip.antiAlias,
+          child: Image.asset(
+            'assets/images/macpanel_logo.png',
+            fit: BoxFit.cover,
           ),
         ),
         const SizedBox(width: 12),
