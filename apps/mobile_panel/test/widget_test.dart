@@ -8,6 +8,7 @@ import 'package:mobile_panel/models/performance_insight.dart';
 import 'package:mobile_panel/models/system_metrics.dart';
 import 'package:mobile_panel/services/agent_client.dart';
 import 'package:mobile_panel/services/layout_store.dart';
+import 'package:mobile_panel/widgets/shortcut_brand_icon.dart';
 
 void main() {
   testWidgets('Slides across all 7 fullscreen landscape pages', (
@@ -180,5 +181,11 @@ void main() {
     expect(report.healthScore, 72);
     expect(report.highestSeverity, 'warning');
     expect(report.topProcesses.first.name, 'Xcode');
+  });
+
+  test('ShortcutBrandIcon.extractHost normalizes website URLs', () {
+    expect(ShortcutBrandIcon.extractHost('https://www.github.com/org/repo'), 'github.com');
+    expect(ShortcutBrandIcon.extractHost('music.youtube.com'), 'music.youtube.com');
+    expect(ShortcutBrandIcon.extractHost(''), isNull);
   });
 }

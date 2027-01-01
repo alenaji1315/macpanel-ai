@@ -18,12 +18,12 @@ class ShortcutsPage extends StatelessWidget {
       onAction;
 
   static const List<(String, String)> _iconOptions = [
+    ('web', 'Auto Website Logo'),
     ('youtube', 'YouTube'),
     ('youtube_music', 'YT Music'),
     ('chrome', 'Chrome'),
     ('spotify', 'Spotify'),
     ('vscode', 'VS Code'),
-    ('web', 'Website'),
     ('lock', 'Lock'),
     ('sleep', 'Sleep'),
     ('screenshot', 'Screenshot'),
@@ -144,14 +144,31 @@ class ShortcutsPage extends StatelessWidget {
                     ),
                     if (needsName || needsUrl) ...[
                       const SizedBox(height: 8),
-                      TextField(
-                        controller: paramCtrl,
-                        decoration: InputDecoration(
-                          labelText: needsName ? 'App Name' : 'Website URL',
-                          hintText: needsName
-                              ? 'e.g. Google Chrome'
-                              : 'https://youtube.com',
-                        ),
+                      Row(
+                        children: [
+                          if (needsUrl) ...[
+                            ShortcutBrandIcon(
+                              iconKey: selectedIcon,
+                              url: paramCtrl.text.trim(),
+                              size: 42,
+                            ),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: TextField(
+                              controller: paramCtrl,
+                              onChanged: (_) {
+                                if (needsUrl) setDialogState(() {});
+                              },
+                              decoration: InputDecoration(
+                                labelText: needsName ? 'App Name' : 'Website URL',
+                                hintText: needsName
+                                    ? 'e.g. Google Chrome'
+                                    : 'https://github.com',
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ],
@@ -291,7 +308,11 @@ class ShortcutsPage extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          ShortcutBrandIcon(iconKey: item.iconKey, size: 40),
+                          ShortcutBrandIcon(
+                            iconKey: item.iconKey,
+                            url: item.params['url'] as String?,
+                            size: 40,
+                          ),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

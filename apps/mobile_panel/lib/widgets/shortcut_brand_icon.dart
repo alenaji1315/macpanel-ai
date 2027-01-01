@@ -5,20 +5,80 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 
 /// Renders authentic vector brand badges for well-known apps/services
-/// (YouTube, YouTube Music, Chrome, Spotify, VS Code) and clean styled system icons.
+/// (YouTube, YouTube Music, Chrome, Spotify, VS Code), automatic website favicons
+/// for any custom URL, and clean styled system icons.
 class ShortcutBrandIcon extends StatelessWidget {
   const ShortcutBrandIcon({
     super.key,
     required this.iconKey,
+    this.url,
     this.size = 40,
   });
 
   final String iconKey;
+  final String? url;
   final double size;
+
+  static String? extractHost(String? rawUrl) {
+    if (rawUrl == null || rawUrl.trim().isEmpty) return null;
+    final trimmed = rawUrl.trim();
+    final withScheme = trimmed.contains('://') ? trimmed : 'https://$trimmed';
+    final uri = Uri.tryParse(withScheme);
+    final host = uri?.host.trim().toLowerCase() ?? '';
+    if (host.isEmpty || !host.contains('.')) return null;
+    return host.startsWith('www.') ? host.substring(4) : host;
+  }
+
+  static String? _brandKeyForHost(String host) {
+    if (host == 'music.youtube.com') return 'youtube_music';
+    if (host == 'youtube.com' || host == 'm.youtube.com' || host == 'youtu.be') {
+      return 'youtube';
+    }
+    if (host == 'open.spotify.com' || host == 'spotify.com') return 'spotify';
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return switch (iconKey) {
+    final host = extractHost(url);
+    if (host != null) {
+      final matchedBrand = _brandKeyForHost(host);
+      if (matchedBrand != null) {
+        return _buildByKey(matchedBrand);
+      }
+      return _faviconBadge(host);
+    }
+    return _buildByKey(iconKey);
+  }
+
+  Widget _faviconBadge(String host) {
+    final faviconUrl = 'https://www.google.com/s2/favicons?domain=$host&sz=128';
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(size * 0.14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.30),
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.16),
+        child: Image.network(
+          faviconUrl,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => Icon(
+            Icons.public_rounded,
+            color: AppColors.skyDeep,
+            size: size * 0.54,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildByKey(String key) {
+    return switch (key) {
       'youtube' => SizedBox(
           width: size,
           height: size,

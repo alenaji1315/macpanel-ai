@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'models/editor_shortcut.dart';
 
 /// Browser-based editor view for adding, editing, removing, and exporting shortcuts.
+/// Automatically previews the real website logo/favicon for any URL shortcut.
 class ShortcutsEditorView extends StatefulWidget {
   const ShortcutsEditorView({super.key, required this.onToast});
 
@@ -16,6 +17,57 @@ class ShortcutsEditorView extends StatefulWidget {
 class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
   final List<EditorShortcut> _shortcuts = List.of(EditorShortcut.defaults());
 
+  static String? _extractHost(String? rawUrl) {
+    if (rawUrl == null || rawUrl.trim().isEmpty) return null;
+    final trimmed = rawUrl.trim();
+    final withScheme = trimmed.contains('://') ? trimmed : 'https://$trimmed';
+    final uri = Uri.tryParse(withScheme);
+    final host = uri?.host.trim().toLowerCase() ?? '';
+    if (host.isEmpty || !host.contains('.')) return null;
+    return host.startsWith('www.') ? host.substring(4) : host;
+  }
+
+  Widget _buildShortcutBadge(EditorShortcut item) {
+    final host = _extractHost(item.params['url'] as String?);
+    if (host != null &&
+        host != 'youtube.com' &&
+        host != 'music.youtube.com' &&
+        host != 'open.spotify.com') {
+      final faviconUrl = 'https://www.google.com/s2/favicons?domain=$host&sz=128';
+      return Container(
+        width: 38,
+        height: 38,
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: const Color(0xFFCDE5F8)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: Image.network(
+            faviconUrl,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const Icon(
+              Icons.public_rounded,
+              color: Color(0xFF0369A1),
+              size: 19,
+            ),
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: item.badgeColor,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(item.icon, color: Colors.white, size: 19),
+    );
+  }
+
   Future<void> _openEditorDialog({EditorShortcut? existing}) async {
     final titleCtrl = TextEditingController(text: existing?.title ?? '');
     final subCtrl = TextEditingController(text: existing?.subtitle ?? '');
@@ -23,19 +75,20 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
       text: (existing?.params['name'] ?? existing?.params['url'] ?? '')
           .toString(),
     );
-    var action = existing?.action ?? 'app.open';
-    var iconKey = existing?.iconKey ?? 'app';
+    var action = existing?.action ?? 'chrome.open_url';
+    var iconKey = existing?.iconKey ?? 'web';
 
     final result = await showDialog<EditorShortcut>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
           final needsName = action == 'app.open';
-          final needsUrl = action == 'url.open';
+          final needsUrl =
+              action == 'url.open' || action == 'chrome.open_url';
           return AlertDialog(
             title: Text(existing == null ? 'Add Shortcut' : 'Edit Shortcut'),
             content: SizedBox(
-              width: 400,
+              width: 420,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -62,45 +115,110 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
                       border: OutlineInputBorder(),
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'chrome.open_url', child: Text('Open URL in Chrome')),
-                      DropdownMenuItem(value: 'url.open', child: Text('Open Website URL')),
-                      DropdownMenuItem(value: 'app.open', child: Text('Open Mac App')),
-                      DropdownMenuItem(value: 'system.lock', child: Text('Lock Screen')),
-                      DropdownMenuItem(value: 'system.sleep', child: Text('Sleep Mac')),
-                      DropdownMenuItem(value: 'system.screenshot', child: Text('Screenshot')),
-                      DropdownMenuItem(value: 'system.dark_mode', child: Text('Toggle Dark Mode')),
-                      DropdownMenuItem(value: 'volume.mute.toggle', child: Text('Mute / Unmute')),
-                      DropdownMenuItem(value: 'media.play_pause', child: Text('Play / Pause')),
-                      DropdownMenuItem(value: 'system.empty_trash', child: Text('Empty Trash')),
-                      DropdownMenuItem(value: 'ui.insights', child: Text('AI Health Sheet')),
+                      DropdownMenuItem(
+                        value: 'chrome.open_url',
+                        child: Text('Open URL in Chrome'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'url.open',
+                        child: Text('Open Website URL'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'app.open',
+                        child: Text('Open Mac App'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'system.lock',
+                        child: Text('Lock Screen'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'system.sleep',
+                        child: Text('Sleep Mac'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'system.screenshot',
+                        child: Text('Screenshot'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'system.dark_mode',
+                        child: Text('Toggle Dark Mode'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'volume.mute.toggle',
+                        child: Text('Mute / Unmute'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'media.play_pause',
+                        child: Text('Play / Pause'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'system.empty_trash',
+                        child: Text('Empty Trash'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'ui.insights',
+                        child: Text('AI Health Sheet'),
+                      ),
                     ],
                     onChanged: (v) {
                       if (v == null) return;
                       setDialogState(() {
                         action = v;
-                        if (v == 'chrome.open_url') iconKey = 'youtube';
-                        if (v == 'url.open') iconKey = 'web';
-                        if (v == 'app.open') iconKey = 'app';
-                        if (v == 'system.lock') iconKey = 'lock';
-                        if (v == 'system.sleep') iconKey = 'sleep';
-                        if (v == 'system.screenshot') iconKey = 'screenshot';
-                        if (v == 'system.dark_mode') iconKey = 'dark_mode';
-                        if (v == 'volume.mute.toggle') iconKey = 'mute';
-                        if (v == 'media.play_pause') iconKey = 'play';
-                        if (v == 'system.empty_trash') iconKey = 'trash';
-                        if (v == 'ui.insights') iconKey = 'ai';
+                        if (v == 'chrome.open_url' || v == 'url.open') {
+                          iconKey = 'web';
+                        } else if (v == 'app.open') {
+                          iconKey = 'app';
+                        } else if (v == 'system.lock') {
+                          iconKey = 'lock';
+                        } else if (v == 'system.sleep') {
+                          iconKey = 'sleep';
+                        } else if (v == 'system.screenshot') {
+                          iconKey = 'screenshot';
+                        } else if (v == 'system.dark_mode') {
+                          iconKey = 'dark_mode';
+                        } else if (v == 'volume.mute.toggle') {
+                          iconKey = 'mute';
+                        } else if (v == 'media.play_pause') {
+                          iconKey = 'play';
+                        } else if (v == 'system.empty_trash') {
+                          iconKey = 'trash';
+                        } else if (v == 'ui.insights') {
+                          iconKey = 'ai';
+                        }
                       });
                     },
                   ),
-                  if (needsName || needsUrl || action == 'chrome.open_url') ...[
+                  if (needsName || needsUrl) ...[
                     const SizedBox(height: 10),
-                    TextField(
-                      controller: paramCtrl,
-                      decoration: InputDecoration(
-                        labelText: needsName ? 'App Name' : 'Website URL',
-                        hintText: needsName ? 'e.g. Visual Studio Code' : 'https://youtube.com',
-                        border: const OutlineInputBorder(),
-                      ),
+                    Row(
+                      children: [
+                        if (needsUrl) ...[
+                          _buildShortcutBadge(
+                            EditorShortcut(
+                              id: 'preview',
+                              title: '',
+                              subtitle: '',
+                              iconKey: iconKey,
+                              action: action,
+                              params: {'url': paramCtrl.text.trim()},
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: TextField(
+                            controller: paramCtrl,
+                            onChanged: (_) => setDialogState(() {}),
+                            decoration: InputDecoration(
+                              labelText: needsName ? 'App Name' : 'Website URL',
+                              hintText: needsName
+                                  ? 'e.g. Visual Studio Code'
+                                  : 'https://github.com',
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -119,12 +237,13 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
                   if (needsName && paramCtrl.text.trim().isNotEmpty) {
                     params['name'] = paramCtrl.text.trim();
                   }
-                  if ((needsUrl || action == 'chrome.open_url') && paramCtrl.text.trim().isNotEmpty) {
+                  if (needsUrl && paramCtrl.text.trim().isNotEmpty) {
                     params['url'] = paramCtrl.text.trim();
                   }
                   Navigator.of(context).pop(
                     EditorShortcut(
-                      id: existing?.id ?? 'sc_${DateTime.now().millisecondsSinceEpoch}',
+                      id: existing?.id ??
+                          'sc_${DateTime.now().millisecondsSinceEpoch}',
                       title: title,
                       subtitle: subCtrl.text.trim(),
                       iconKey: iconKey,
@@ -153,14 +272,20 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
           _shortcuts.add(result);
         }
       });
-      widget.onToast(existing == null ? 'Added "${result.title}".' : 'Updated "${result.title}".');
+      widget.onToast(
+        existing == null
+            ? 'Added "${result.title}".'
+            : 'Updated "${result.title}".',
+      );
     }
   }
 
   Future<void> _exportJson() async {
     final jsonText = EditorShortcut.encodeList(_shortcuts);
     await Clipboard.setData(ClipboardData(text: jsonText));
-    widget.onToast('Shortcuts JSON copied to clipboard (${_shortcuts.length} items).');
+    widget.onToast(
+      'Shortcuts JSON copied to clipboard (${_shortcuts.length} items).',
+    );
   }
 
   @override
@@ -193,7 +318,7 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
                         ),
                       ),
                       Text(
-                        'Add, edit, or remove Mac shortcut keys for your Android control panel.',
+                        'Add, edit, or remove Mac shortcut keys. Any URL automatically uses its website logo.',
                         style: TextStyle(fontSize: 13, color: Color(0xFF4B6D88)),
                       ),
                     ],
@@ -207,7 +332,9 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
                 const SizedBox(width: 10),
                 FilledButton.icon(
                   onPressed: () => _openEditorDialog(),
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0284C7)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF0284C7),
+                  ),
                   icon: const Icon(Icons.add_rounded, size: 18),
                   label: const Text('Add Shortcut'),
                 ),
@@ -233,7 +360,8 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
                       border: Border.all(color: const Color(0xFFCDE5F8)),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF0284C7).withValues(alpha: 0.08),
+                          color:
+                              const Color(0xFF0284C7).withValues(alpha: 0.08),
                           blurRadius: 14,
                           offset: const Offset(0, 6),
                         ),
@@ -245,18 +373,11 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
                       children: [
                         Row(
                           children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: item.badgeColor,
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                              child: Icon(item.icon, color: Colors.white, size: 19),
-                            ),
+                            _buildShortcutBadge(item),
                             const Spacer(),
                             IconButton(
-                              onPressed: () => _openEditorDialog(existing: item),
+                              onPressed: () =>
+                                  _openEditorDialog(existing: item),
                               icon: const Icon(Icons.edit_outlined, size: 18),
                               tooltip: 'Edit',
                               visualDensity: VisualDensity.compact,
@@ -289,7 +410,9 @@ class _ShortcutsEditorViewState extends State<ShortcutsEditorView> {
                               ),
                             ),
                             Text(
-                              item.subtitle.isNotEmpty ? item.subtitle : item.action,
+                              item.subtitle.isNotEmpty
+                                  ? item.subtitle
+                                  : item.action,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 11.5,
